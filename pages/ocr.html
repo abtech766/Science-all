@@ -1,0 +1,135 @@
+<style>
+  .ocr-page { font-family: Arial, "Noto Sans Bengali", sans-serif; }
+  .ocr-intro { color: #555; margin-top: -8px; }
+  .ocr-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0; }
+  .ocr-controls label, .ocr-controls button { cursor: pointer; border: 1px solid #8b3e26; border-radius: 6px; padding: 9px 13px; background: #8b3e26; color: #fff; font: inherit; }
+  .ocr-controls input { display: none; }
+  .ocr-status { min-height: 24px; color: #5d5146; }
+  .ocr-grid { display: grid; gap: 18px; }
+  .ocr-card { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 18px; padding: 16px; border: 1px solid #ddd; border-radius: 8px; background: #fffdf8; }
+  .ocr-card img { display: block; max-width: 100%; max-height: 420px; margin: auto; border: 1px solid #ddd; }
+  .ocr-card h3 { margin-top: 0; overflow-wrap: anywhere; }
+  .ocr-text { min-height: 150px; width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 6px; resize: vertical; font: 16px/1.6 Arial, "Noto Sans Bengali", sans-serif; white-space: pre-wrap; }
+  .ocr-progress { height: 8px; border-radius: 8px; overflow: hidden; background: #eee; margin: 8px 0 14px; }
+  .ocr-progress > span { display: block; width: 0; height: 100%; background: #b96742; transition: width .2s; }
+  .ocr-empty { padding: 20px; border: 1px dashed #bbb; color: #666; text-align: center; }
+  @media (max-width: 700px) { .ocr-card { grid-template-columns: 1fr; } }
+</style>
+
+<div class="ocr-page">
+  <h1>Photo OCR</h1>
+  <p class="ocr-intro">Folder ya photos select kijiye. Har image website par dikhegi aur Bengali/English text OCR hokar neeche show hoga.</p>
+
+  <div class="ocr-controls">
+    <label for="ocr-folder">Folder Upload
+      <input id="ocr-folder" type="file" accept="image/*" webkitdirectory directory multiple>
+    </label>
+    <label for="ocr-files">Photos Upload
+      <input id="ocr-files" type="file" accept="image/*" multiple>
+    </label>
+    <button id="ocr-clear" type="button">Clear</button>
+  </div>
+
+  <p id="ocr-status" class="ocr-status" role="status">Koi photo select nahi ki gayi.</p>
+  <div id="ocr-grid" class="ocr-grid">
+    <div class="ocr-empty">Uploaded photos yahan dikhengi.</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(() => {
+  const folderInput = document.getElementById('ocr-folder');
+  const filesInput = document.getElementById('ocr-files');
+  const clearButton = document.getElementById('ocr-clear');
+  const status = document.getElementById('ocr-status');
+  const grid = document.getElementById('ocr-grid');
+  let workerPromise;
+
+  function imageFiles(fileList) {
+    return [...fileList].filter(file => file.type.startsWith('image/'));
+  }
+
+  async function getWorker() {
+    if (!workerPromise) {
+      workerPromise = Tesseract.createWorker('ben+eng', 1, {
+        logger: message => {
+          if (message.status === 'recognizing text') {
+            status.textContent = 'OCR chal raha hai: ' + Math.round((message.progress || 0) * 100) + '%';
+          }
+        }
+      });
+    }
+    return workerPromise;
+  }
+
+  function cardFor(file) {
+    const card = document.createElement('article');
+    card.className = 'ocr-card';
+    const left = document.createElement('div');
+    const right = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.textContent = file.webkitRelativePath || file.name;
+    const image = document.createElement('img');
+    image.alt = 'Uploaded photo: ' + file.name;
+    image.src = URL.createObjectURL(file);
+    const progress = document.createElement('div');
+    progress.className = 'ocr-progress';
+    const progressBar = document.createElement('span');
+    progress.append(progressBar);
+    const output = document.createElement('textarea');
+    output.className = 'ocr-text';
+    output.placeholder = 'OCR text yahan show hoga...';
+    output.setAttribute('aria-label', 'OCR text for ' + file.name);
+    left.append(image);
+    right.append(heading, progress, output);
+    card.append(left, right);
+    return { card, progressBar, output };
+  }
+
+  async function recognize(file, ui, worker) {
+    ui.output.value = 'OCR preparing...';
+    const result = await worker.recognize(file, {
+      logger: message => {
+        if (message.status === 'recognizing text') {
+          const percent = Math.round((message.progress || 0) * 100);
+          ui.progressBar.style.width = percent + '%';
+          ui.output.value = 'OCR running... ' + percent + '%';
+        }
+      }
+    });
+    ui.progressBar.style.width = '100%';
+    ui.output.value = result.data.text.trim() || '[Text not detected]';
+  }
+
+  async function processFiles(fileList) {
+    const files = imageFiles(fileList);
+    if (!files.length) {
+      status.textContent = 'Image files select kijiye.';
+      return;
+    }
+    grid.innerHTML = '';
+    status.textContent = files.length + ' photo(s) load ho rahi hain...';
+    const worker = await getWorker();
+    for (const file of files) {
+      const ui = cardFor(file);
+      grid.append(ui.card);
+      try {
+        await recognize(file, ui, worker);
+      } catch (error) {
+        ui.output.value = 'OCR error: ' + error.message;
+      }
+    }
+    status.textContent = files.length + ' photo(s) process ho gayi.';
+  }
+
+  folderInput.addEventListener('change', event => processFiles(event.target.files));
+  filesInput.addEventListener('change', event => processFiles(event.target.files));
+  clearButton.addEventListener('click', () => {
+    folderInput.value = '';
+    filesInput.value = '';
+    grid.innerHTML = '<div class="ocr-empty">Uploaded photos yahan dikhengi.</div>';
+    status.textContent = 'Koi photo select nahi ki gayi.';
+  });
+})();
+</script>
