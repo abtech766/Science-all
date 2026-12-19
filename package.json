@@ -1,0 +1,14 @@
+{
+  "name": "book-website",
+  "version": "1.0.0",
+  "description": "Simple website that shows book pages from the pages folder. No database.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
