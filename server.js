@@ -55,6 +55,14 @@ function readPageContent(section, file) {
   }
 }
 
+function readRootPage(file) {
+  try {
+    return fs.readFileSync(path.join(PAGES_DIR, file), "utf8");
+  } catch (err) {
+    return "<p>[Page could not be read]</p>";
+  }
+}
+
 function layout(title, body) {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -95,7 +103,8 @@ function homePage() {
 <p>Open a section to read all its pages one after another.</p>
 <ul>
 ${items}
-</ul>`
+</ul>
+<p><a href="/ocr">Open Photo OCR</a></p>`
   );
 }
 
@@ -181,6 +190,10 @@ const server = http.createServer((req, res) => {
   if (parts.length === 1 && parts[0] === "healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     return res.end("ok");
+  }
+
+  if (parts.length === 1 && parts[0] === "ocr") {
+    return send(res, 200, layout("Photo OCR", readRootPage("ocr.html")));
   }
 
   const section = parts[0];
