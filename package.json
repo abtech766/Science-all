@@ -1,7 +1,7 @@
 {
   "name": "book-website",
   "version": "1.0.0",
-  "description": "Simple website that shows book pages from the pages folder. No database.",
+  "description": "Subject website with Physics, Chemistry, Biology pages and browser OCR.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
